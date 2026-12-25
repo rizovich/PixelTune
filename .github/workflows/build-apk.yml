@@ -1,0 +1,60 @@
+name: Build PixelTune APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "pixeltune-kotlin (1).zip"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Extract Android project from uploaded ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p unpacked
+          unzip -q "pixeltune-kotlin (1).zip" -d unpacked
+          settings_file="$(find unpacked -name settings.gradle.kts -print -quit)"
+          if [ -z "$settings_file" ]; then
+            echo "settings.gradle.kts was not found inside the ZIP"
+            exit 1
+          fi
+          project_dir="$(dirname "$settings_file")"
+          cp -a "$project_dir"/. .
+          test -f app/build.gradle.kts
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create Gradle wrapper if missing
+        shell: bash
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.9
+          fi
+          chmod +x ./gradlew
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixeltune-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
